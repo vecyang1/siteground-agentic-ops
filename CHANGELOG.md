@@ -212,6 +212,14 @@
   it defends against, which would republish them and would only catch today's
   list. It found one real domain that a name-by-name scan had missed.
 
+## [2026-10-04] - 2026-10-04
+
+### Fixes
+- Update _wp.js sha256 lock digest (`70ae6c9`)
+
+### Documentation
+- Add .env.example and mark mock domain annotations (`08e1360`)
+
 ## [2026-09-22] - 2026-09-22
 
 ### Documentation
