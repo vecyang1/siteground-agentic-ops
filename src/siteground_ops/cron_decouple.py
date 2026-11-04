@@ -38,10 +38,22 @@ $val = $defined ? (bool)DISABLE_WP_CRON : null;
 // Test cron endpoint responsiveness
 $cron_url = home_url() . '/wp-cron.php?doing_wp_cron';
 $t0 = microtime(true);
-$resp = wp_remote_get($cron_url, array('timeout' => 10, 'sslverify' => false));
+$resp = wp_remote_get($cron_url, array('timeout' => 30, 'sslverify' => false));
 $elapsed = microtime(true) - $t0;
 
+// Auto-heal / backoff retry on transient failure (e.g. queue backlog processing spike)
+if (is_wp_error($resp)) {
+    usleep(500000);
+    $t1 = microtime(true);
+    $retry_resp = wp_remote_get($cron_url, array('timeout' => 20, 'sslverify' => false));
+    if (!is_wp_error($retry_resp)) {
+        $resp = $retry_resp;
+        $elapsed = microtime(true) - $t1;
+    }
+}
+
 $cron_http_code = is_wp_error($resp) ? 0 : wp_remote_retrieve_response_code($resp);
+$cron_error = is_wp_error($resp) ? $resp->get_error_message() : "";
 $cron_events = function_exists('_get_cron_array') ? count((array)_get_cron_array()) : 0;
 
 return array(
@@ -54,6 +66,7 @@ return array(
     "cron_runner_http_status" => $cron_http_code,
     "cron_runner_latency_ms" => round($elapsed * 1000, 2),
     "cron_events_count" => $cron_events,
+    "cron_error" => $cron_error,
     "decoupled" => ($defined && $val === true),
     "transport" => "novamira",
 );
@@ -69,6 +82,7 @@ return array(
             "cron_runner_http_status": int(data.get("cron_runner_http_status", 0)),
             "cron_runner_latency_ms": float(data.get("cron_runner_latency_ms", 0.0)),
             "cron_events_count": int(data.get("cron_events_count", 0)),
+            "cron_error": data.get("cron_error") or None,
             "decoupled": bool(data.get("decoupled")),
             "transport": "novamira",
         }
@@ -118,6 +132,7 @@ return array(
                 "cron_runner_http_status": 200 if cron_runner_ok else 500,
                 "cron_runner_latency_ms": 0.0,
                 "cron_events_count": cron_events,
+                "cron_error": None if cron_runner_ok else "WP-CLI cron event run failed",
                 "decoupled": bool(disable_wp_cron_defined and disable_wp_cron_value is True),
                 "transport": "ssh",
             }

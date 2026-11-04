@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Harden `cron inspect` against false-positive timeout storms on decoupled WordPress sites:
+  - Extended Novamira `wp_remote_get` loopback probe timeout from 10s to 30s to accommodate accumulated queue processing spikes on decoupled sites.
+  - Added automatic 0.5s backoff retry for transient execution bursts, ensuring stable verification receipts.
+  - Exposed structured `cron_error` diagnostics for transparent observability into underlying `WP_Error` failures.
+
+
 - Add `cron` subcommands (`inspect`, `decouple`, `rollback`) for safe Virtual WP-Cron decoupling and execution storm prevention:
   - Guarded decoupling: injects `define( 'DISABLE_WP_CRON', true );` before WordPress stop markers across both Novamira MCP and SSH/WP-CLI transports.
   - Fail-closed safety: enforces `--confirm-target <site_id>` and `--recovery-receipt <reason>` for any mutation; supports `--dry-run` inspection.
