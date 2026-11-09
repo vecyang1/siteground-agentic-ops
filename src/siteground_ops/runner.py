@@ -36,6 +36,8 @@ NOVAMIRA_RUNTIME_ENV = "SITEGROUND_OPS_NOVAMIRA_RUNTIME"
 NOVAMIRA_CONFIG_PATHS = (
     Path.home() / ".gemini" / "antigravity" / "mcp_config.json",
     Path.home() / ".gemini" / "config" / "mcp_config.json",
+    Path.home() / ".config" / "novamira-ops" / "sites.json",
+    Path.home() / ".agents" / "skills" / "novamira-ops" / ".mcp.json",
 )
 NOVAMIRA_REQUIRED_ENV = ("WP_API_URL", "WP_API_USERNAME", "WP_API_PASSWORD")
 NOVAMIRA_BRIDGE_ENV_ALLOWLIST = (

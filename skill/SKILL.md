@@ -207,8 +207,8 @@ siteground-ops quota record --plan <plan-id> --inodes-used <count> --executions-
 
 ### Mail Thread Alert Ingestion (`quota intake`)
 
-- **High-Speed Intake Engine**: Connects to local macOS Mail Envelope Index SQLite database (<5ms query time) to detect SiteGround alert emails matching monthly CPU seconds exhaustion, 90%/100% Inode limits, program execution spikes, and performance reports.
-- **Metadata Extraction**: Automatically extracts hosting plan name, base64 plan id (e.g. `TFEvK1ozb1BKUT09`, `TEFud1ozd0pJUT09`), official SiteGround statistics and upgrade URLs, and all affected sibling websites.
+- **High-Speed Dual Intake Engine**: Queries both local macOS Mail `Envelope Index` and Spark Desktop `messages.sqlite` (`~/Library/Application Support/Spark Mail/core-data/messages.sqlite`, override via `SPARK_MAIL_SQLITE_PATH`) in <5ms to detect SiteGround alert emails matching `dos_attack` (`HTTP 429` / `x-limited: 1` temporary restrictions), `service_expiration` (auto-renewal warnings), monthly CPU seconds exhaustion, 90%/100% Inode limits, program execution spikes, and performance reports.
+- **Metadata Extraction**: Automatically extracts hosting plan name, base64 plan id (e.g. `TFEvK1ozb1BKUT09`, `TEFud1ozd0pJUT09`), support ticket URLs (`https://my.siteground.com/support/history/ticket/<id>`), official SiteGround statistics and upgrade URLs, and all affected sibling websites.
 - **SSOT Ledger Recording**: Ingested alerts are saved and deduplicated in the persistent SQLite database (`~/.config/siteground-ops/quota_ledger.db`).
 - **Automated Triage Trigger**: Passing `--auto-triage` immediately runs deep multi-site diagnostics across all sibling sites mapped to the alert's plan.
   ```bash

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fix Novamira MCP config discovery to include skill-scoped registries (`~/.config/novamira-ops/sites.json` and `novamira-ops/.mcp.json`):
+  - Added `~/.config/novamira-ops/sites.json` and `<skills>/novamira-ops/.mcp.json` to `NOVAMIRA_CONFIG_PATHS` in `runner.py`, aligning with global MCP hygiene (zero global MCP in `mcp_config.json`) and `wp_ops.py`'s `CONFIG_PATHS`.
+  - Resolves `novamira_server_credentials` missing transport error during unattended `cron inspect` and `doctor` runs without needing manual `NOVAMIRA_MCP_CONFIG` environment exports.
+
+- Extend `quota intake` to scan Spark Desktop SQLite (`messages.sqlite`) and parse `dos_attack` and `service_expiration` alerts:
+  - Added `find_default_spark_db()` and `scan_spark_mail_threads()` so `scan_mail_threads()` automatically ingests SiteGround alerts from Spark Desktop when Apple Mail `Envelope Index` is absent or alongside it.
+  - Added `dos_attack` alert detection (`QuotaSeverity.EXHAUSTED`) with support ticket URL extraction (`https://my.siteground.com/support/history/ticket/<id>`) and provider-domain filtering (`PROVIDER_DOMAINS`) across body and `searchLinks`.
+  - Added `service_expiration` auto-renewal warning detection (`QuotaSeverity.WARNING`) and `QuotaStore` snapshot `plan_name` matching in `match_alert_to_config()`.
+
 - Harden `cron inspect` against false-positive timeout storms on decoupled WordPress sites:
   - Extended Novamira `wp_remote_get` loopback probe timeout from 10s to 30s to accommodate accumulated queue processing spikes on decoupled sites.
   - Added automatic 0.5s backoff retry for transient execution bursts, ensuring stable verification receipts.
@@ -217,6 +226,11 @@
   every hostname must be in an allowlist -- rather than listing the real domains
   it defends against, which would republish them and would only catch today's
   list. It found one real domain that a name-by-name scan had missed.
+
+## [2026-11-07] - 2026-11-07
+
+### Maintenance
+- Auto-sanitize privacy files and local paths (`4b32b58`)
 
 ## [2026-10-04] - 2026-10-04
 

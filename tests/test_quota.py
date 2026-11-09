@@ -1217,4 +1217,92 @@ def test_clean_sibling_staging_ssh(monkeypatch: pytest.MonkeyPatch) -> None:
     assert exec_res["deleted_dirs"] == 1
 
 
+def test_parse_dos_attack_and_service_expiration_and_spark_sqlite(tmp_path: Path) -> None:
+    import sqlite3
+    import time
+    from siteground_ops.quota_intake import (
+        parse_siteground_alert_email,
+        scan_mail_threads,
+        scan_spark_mail_threads,
+    )
+
+    dos_msg = {
+        "id": 737041,
+        "sender_email": "noreply@siteground.com",
+        "subject": "DOS attack on your account detected",
+        "body": (
+            "We are reaching out to notify you of a significant surge in traffic to your website "
+            "example-shop.com within the last 24 hours. To maintain the integrity of our hosting "
+            "environment, we have temporarily restricted access to your site. Ticket 5165682"
+        ),
+        "search_links": "example-shop.com my.siteground.com/support/history/ticket/5165682 siteground.com",
+        "timestamp": int(time.time()),
+        "date": "2026-11-05 07:33:50",
+    }
+    dos_alert = parse_siteground_alert_email(dos_msg)
+    assert dos_alert is not None
+    assert dos_alert.alert_type == "dos_attack"
+    assert dos_alert.severity == QuotaSeverity.EXHAUSTED
+    assert dos_alert.stats_url == "https://my.siteground.com/support/history/ticket/5165682"
+    assert dos_alert.domains == ["example-shop.com"]
+
+    exp_msg = {
+        "id": 737182,
+        "sender_email": "noreply@siteground.com",
+        "subject": "21 days left until service expiration",
+        "body": (
+            "Your SiteGround service(s) listed below are set to expire soon. "
+            "We will attempt to renew them automatically on Nov 12, 2026. "
+            "Service: 1 Year GoGeek Hosting - Hosting Plan 6 251128 | Expires: Nov 27, 2026 | 539.88 USD"
+        ),
+        "timestamp": int(time.time()),
+        "date": "2026-11-07 08:50:20",
+    }
+    exp_alert = parse_siteground_alert_email(exp_msg)
+    assert exp_alert is not None
+    assert exp_alert.alert_type == "service_expiration"
+    assert exp_alert.severity == QuotaSeverity.WARNING
+    assert exp_alert.plan_name == "Hosting Plan 6 251128"
+
+    # Test Spark Desktop SQLite scanning
+    spark_db = tmp_path / "messages.sqlite"
+    conn = sqlite3.connect(spark_db)
+    conn.execute(
+        """
+        CREATE TABLE messages (
+            pk INTEGER PRIMARY KEY,
+            messageFrom TEXT,
+            subject TEXT,
+            shortBody TEXT,
+            searchLinks TEXT,
+            receivedDate INTEGER
+        )
+        """
+    )
+    now_ts = int(time.time())
+    conn.execute(
+        "INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            737041,
+            "SiteGround <noreply@siteground.com>",
+            "DOS attack on your account detected",
+            "We have temporarily restricted access to your site.",
+            "example-shop.com https://my.siteground.com/support/history/ticket/5165682 siteground.com",
+            now_ts,
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    spark_alerts = scan_spark_mail_threads(since_days=7, limit=10, db_path=spark_db)
+    assert len(spark_alerts) == 1
+    assert spark_alerts[0].alert_type == "dos_attack"
+    assert spark_alerts[0].domains == ["example-shop.com"]
+
+    unified_alerts = scan_mail_threads(since_days=7, limit=10, db_path=spark_db)
+    assert len(unified_alerts) == 1
+    assert unified_alerts[0].message_id == 737041
+
+
+
 
