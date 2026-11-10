@@ -240,7 +240,7 @@ export async function readRenewalCards(page, label) {
         row = row.parentElement;
         hops += 1;
       }
-      if (!row || seen.has(row)) return [];
+      if (!row || seen.has(row) || !/Expires\s+/i.test(row.innerText || '')) return [];
       seen.add(row);
 
       const columns = Array.from(row.children);
