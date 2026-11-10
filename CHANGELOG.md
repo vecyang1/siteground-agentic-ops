@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Harden OpenCLI portal `renewals` read and align browser profile in `siteground-ops`:
+  - Filtered out page-bottom Payment Summary and Terms of Service consent checkboxes from `readRenewalCards` in `opencli/siteground/_ui.js` by requiring `Expires\s+` in the identity column, preventing false positive card extraction and `EMPTY_RESULT` parsing failures on `/billing/renew`.
+  - Re-pinned integrity digest in `PORTAL_PLUGIN_SOURCE_SHA256` in `portal.py`.
+  - Fixed `opencli_profile` in `~/.config/siteground-ops/sites.json` to active Chrome default profile `wg7phej7`.
+
+
 - Fix Novamira MCP config discovery to include skill-scoped registries (`~/.config/novamira-ops/sites.json` and `novamira-ops/.mcp.json`):
   - Added `~/.config/novamira-ops/sites.json` and `<skills>/novamira-ops/.mcp.json` to `NOVAMIRA_CONFIG_PATHS` in `runner.py`, aligning with global MCP hygiene (zero global MCP in `mcp_config.json`) and `wp_ops.py`'s `CONFIG_PATHS`.
   - Resolves `novamira_server_credentials` missing transport error during unattended `cron inspect` and `doctor` runs without needing manual `NOVAMIRA_MCP_CONFIG` environment exports.
