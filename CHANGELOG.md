@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Isolate test SQLite ledger to `tmp_path` across all pytest test suites:
+  - Added autouse fixture in `tests/conftest.py` setting `OPS_QUOTA_LEDGER_PATH` to temporary database in `tmp_path`, preventing test runs from polluting user production database `~/.config/siteground-ops/quota_ledger.db` with mock `test-site` and `SHARED_PLAN_1` triage records.
+  - Purged 108 test pollution rows from production `quota_ledger.db`.
+
 - Harden OpenCLI portal `renewals` read and align browser profile in `siteground-ops`:
   - Filtered out page-bottom Payment Summary and Terms of Service consent checkboxes from `readRenewalCards` in `opencli/siteground/_ui.js` by requiring `Expires\s+` in the identity column, preventing false positive card extraction and `EMPTY_RESULT` parsing failures on `/billing/renew`.
   - Re-pinned integrity digest in `PORTAL_PLUGIN_SOURCE_SHA256` in `portal.py`.
