@@ -240,11 +240,12 @@ export async function readRenewalCards(page, label) {
         row = row.parentElement;
         hops += 1;
       }
-      if (!row || seen.has(row) || !/Expires\s+/i.test(row.innerText || '')) return [];
+      if (!row || seen.has(row)) return [];
       seen.add(row);
 
       const columns = Array.from(row.children);
       const identity = columns.find((column) => column.contains(checkbox));
+      if (!identity || !/Expires\\s+/i.test(identity.innerText || '')) return [];
       const rest = columns.filter((column) => column !== identity);
       const total = rest.find((column) => MONEY.test(column.innerText || '') && !PER_PERIOD.test(column.innerText || ''))
         || rest[rest.length - 1];

@@ -61,7 +61,7 @@ PORTAL_PLUGIN_COMMANDS = frozenset(PORTAL_PLUGIN_ACCESS)
 PORTAL_PLUGIN_SOURCE_SHA256 = {
     "_runtime.js": "81f5f4954c2e7797d23215cc981c736f6befc261eead64398283b1826b10c78d",
     "_schema.js": "5eaf81916cf9c0e39008959c99eb37c056f735de1b96fc46ac59f06db05f3938",
-    "_ui.js": "ff208666e501997cb16724edf7152dc1de1ac5f7cc04a94f2e5da8b1ca33ef32",
+    "_ui.js": "08fe1d4b9b38d827da4bcfab387d5fec4b016c61334c2569617f4568dc17a4ad",
     "_wp.js": "d277b873daa5d6f3f503ec91935379a3bb479814e2f21a62cc6f61382d4563bb",
     "billing-methods.js": "ab9f4be6ac4106723c908f960ff4c7d17234f403701c86ff16735f0e6ce10f5f",
     "hosting.js": "38dda6d0171f53653cddd5b2f5490bfd55ab60bcc6fa69a71980fd6781c5d737",
