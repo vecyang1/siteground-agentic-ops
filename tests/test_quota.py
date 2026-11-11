@@ -1304,5 +1304,90 @@ def test_parse_dos_attack_and_service_expiration_and_spark_sqlite(tmp_path: Path
     assert unified_alerts[0].message_id == 737041
 
 
+def test_quota_check_warns_on_stale_snapshot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from siteground_ops.cli import main
+
+    cfg_file = write_test_config(tmp_path)
+    store_dir = tmp_path / "quota_telemetry"
+    monkeypatch.setattr("siteground_ops.quota.DEFAULT_QUOTA_STORE_DIR", store_dir)
+
+    store = QuotaStore(store_dir)
+    store.save_snapshot(
+        PlanQuotaSnapshot(
+            plan_id="TEFud1ozd0pJUT09",
+            plan_name="Test GoGeek Plan",
+            observed_at="2025-01-01T00:00:00Z",
+            inodes_used=450000,
+            web_space_used_gb=15.0,
+        )
+    )
+
+    code = main(["--config", str(cfg_file), "quota", "check", "--plan", "TEFud1ozd0pJUT09"])
+    assert code == 0
+    rec = json.loads(capsys.readouterr().out)
+    assert rec["evidence"]["stale"] is True
+    assert rec["evidence"]["observed_age_hours"] > 24.0
+    assert any("quota sync" in w for w in rec["warnings"])
+
+
+def test_cli_quota_sync_builds_snapshot_and_clears_staleness(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from siteground_ops.cli import main
+
+    cfg_file = write_test_config(tmp_path)
+    store_dir = tmp_path / "quota_telemetry"
+    monkeypatch.setattr("siteground_ops.quota.DEFAULT_QUOTA_STORE_DIR", store_dir)
+
+    class Adapter:
+        def read(self, section: str, *, provider_plan_id: str | None = None) -> dict:
+            assert section == "statistics"
+            assert provider_plan_id == "TEFud1ozd0pJUT09"
+            return {
+                "transport": "opencli",
+                "section": "statistics",
+                "observed_at": "2099-01-01T00:00:00Z",
+                "rows": [
+                    {"metric": "web_space_limit", "value": 100, "unit": "GB"},
+                    {"metric": "web_space_used", "value": 15.85, "unit": "GB"},
+                    {"metric": "inodes_limit", "value": 600000, "unit": "count"},
+                    {"metric": "inodes_used", "value": 451870, "unit": "count"},
+                    {"metric": "program_executions_limit", "value": 4000, "unit": "COUNT"},
+                    {"metric": "site_web_space:example-main.com", "value": 6.38, "unit": "GB"},
+                    {"metric": "site_web_space:example-shop.com", "value": 512, "unit": "MB"},
+                    {"metric": "site_inodes:example-main.com", "value": 168693, "unit": "count"},
+                    {"metric": "site_inodes:example-shop.com", "value": 41806, "unit": "count"},
+                ],
+            }
+
+    monkeypatch.setattr("siteground_ops.cli.build_portal_adapter", lambda _account: Adapter())
+
+    code = main([
+        "--config", str(cfg_file),
+        "quota", "sync",
+        "--plan", "TEFud1ozd0pJUT09",
+        "--name", "Hosting Plan 6 (GoGeek)",
+    ])
+    assert code == 0
+    sync_rec = json.loads(capsys.readouterr().out)
+    assert sync_rec["ok"] is True
+    assert sync_rec["operation"] == "quota-sync"
+    snap = sync_rec["evidence"]["snapshot"]
+    assert snap["inodes_used"] == 451870
+    assert snap["web_space_used_gb"] == 15.85
+    assert snap["hourly_execution_peak"] == 0
+    assert snap["cpu_seconds_alert"] is False
+    assert snap["site_shares"]["example-shop.com"]["web_space_gb"] == 0.5
+    assert snap["site_shares"]["example-main.com"]["inodes_count"] == 168693
+
+    code2 = main(["--config", str(cfg_file), "quota", "check", "--plan", "TEFud1ozd0pJUT09"])
+    assert code2 == 0
+    check_rec = json.loads(capsys.readouterr().out)
+    assert check_rec["evidence"]["stale"] is False
+    assert check_rec["warnings"] == []
+
+
 
 

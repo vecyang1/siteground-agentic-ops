@@ -440,3 +440,15 @@ def test_account_identity_mismatch_is_its_own_condition() -> None:
         PortalOpenCliAdapter(account(), run_command=run).read("websites")
 
     assert caught.value.code == "portal_account_identity_mismatch"
+
+
+def test_empty_result_failure_is_mapped_to_portal_empty_result() -> None:
+    payload = json.dumps({"ok": False, "error": {"code": "EMPTY_RESULT", "message": "Empty statistics"}})
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return failed(command, stderr=payload, returncode=1)
+
+    with pytest.raises(PortalError) as caught:
+        PortalOpenCliAdapter(account(), run_command=run).read("websites")
+
+    assert caught.value.code == "portal_empty_result"

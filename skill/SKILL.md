@@ -185,6 +185,9 @@ SiteGround shared hosting imposes strict plan-level resource caps (e.g. 600,000 
 # Check plan-wide quota status and site shares
 siteground-ops quota check [--plan <plan-id>]
 
+# Sync live portal statistics via OpenCLI into local quota telemetry snapshot
+siteground-ops quota sync --plan <plan-id> [--account <account-id>] [--name <plan-name>]
+
 # In-depth per-site diagnosis via Novamira MCP or SSH
 siteground-ops quota diagnose <exact-site-id> [--transport auto|ssh|novamira]
 

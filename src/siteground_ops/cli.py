@@ -32,6 +32,7 @@ from .portal import (
 from .quota import (
     DEFAULT_HOURLY_EXECUTION_LIMIT,
     DEFAULT_INODES_LIMIT,
+    DEFAULT_SNAPSHOT_STALE_HOURS,
     DEFAULT_WEB_SPACE_GB_LIMIT,
     ALLOWED_CLEANUP_TARGETS,
     PlanQuotaSnapshot,
@@ -45,6 +46,8 @@ from .quota import (
     clean_site_inodes,
     domains_match,
     probe_site_deep,
+    snapshot_age_hours,
+    snapshot_from_portal_statistics,
 )
 from .quota_intake import (
     QuotaAlertRecord,
@@ -178,6 +181,13 @@ def parser() -> argparse.ArgumentParser:
     quota_record.add_argument("--cpu-alert", action="store_true")
     quota_record.add_argument("--data", help="Raw JSON snapshot string")
     quota_record.add_argument("--file", type=Path, help="Path to JSON snapshot file")
+
+    quota_sync = quota_commands.add_parser("sync")
+    quota_sync.add_argument("--plan", dest="plan_id", required=True)
+    quota_sync.add_argument("--account", help="Exact portal account id (auto-resolved if unambiguous)")
+    quota_sync.add_argument("--name", dest="plan_name", default="")
+    quota_sync.add_argument("--executions-peak", type=int)
+    quota_sync.add_argument("--cpu-alert", action="store_true")
 
     quota_intake = quota_commands.add_parser("intake")
     quota_intake.add_argument("--since-days", type=int, default=30, help="Scan emails received within last N days")
@@ -344,6 +354,11 @@ PORTAL_FAILURE_REMEDIES = {
         "The signed-in SiteGround account does not serve this profile's expected_domains. "
         "Confirm Chrome profile {profile} is signed into the intended account."
     ),
+    "portal_empty_result": (
+        "The OpenCLI portal adapter connected on profile {profile} but extracted no matching "
+        "data from the target page. Confirm the page selector matches current SiteGround DOM "
+        "or retry once the view finishes rendering."
+    ),
     "portal_read_failed": (
         "Run `siteground-ops portal doctor {account}` to see which leg refused; "
         "SSH and Novamira reads remain independent."
@@ -441,7 +456,7 @@ def handle_portal(args: argparse.Namespace, config: OpsConfig, request_id: str) 
                 mutation_state="not_applicable",
                 request_id=request_id,
                 safe_next_action=remedy,
-                diagnostics={"code": code},
+                diagnostics={"code": code, "message": str(exc)},
             )
         )
         return 1
@@ -792,6 +807,105 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
         )
         return 0
 
+    if action == "sync":
+        plan_id = args.plan_id
+        account_id = getattr(args, "account", None)
+        if not account_id:
+            plan_accounts = {
+                s.portal_account
+                for s in config.sites.values()
+                if s.portal_plan_id == plan_id and s.portal_account
+            }
+            if len(plan_accounts) == 1:
+                account_id = next(iter(plan_accounts))
+            elif len(config.portal_accounts) == 1:
+                account_id = next(iter(config.portal_accounts))
+        if not account_id or account_id not in config.portal_accounts:
+            emit(
+                receipt(
+                    ok=False,
+                    operation="quota-sync",
+                    target=plan_id,
+                    mutation_state="refused",
+                    request_id=request_id,
+                    safe_next_action="Specify an exact --account from `siteground-ops portal accounts`.",
+                    diagnostics={"code": "portal_account_unresolved"},
+                )
+            )
+            return 2
+
+        account = config.portal_accounts[account_id]
+        try:
+            portal_result = build_portal_adapter(account).read("statistics", provider_plan_id=plan_id)
+        except Exception as exc:
+            code, remedy = _portal_failure(exc, account)
+            emit(
+                receipt(
+                    ok=False,
+                    operation="quota-sync",
+                    target=plan_id,
+                    mutation_state="not_applicable",
+                    request_id=request_id,
+                    safe_next_action=remedy,
+                    diagnostics={"code": code, "message": str(exc)},
+                )
+            )
+            return 1
+
+        existing = store.load_snapshot(plan_id)
+        resolved_name = (args.plan_name or "").strip() or (existing.plan_name if existing else "") or f"Plan {plan_id}"
+        cpu_alert = bool(getattr(args, "cpu_alert", False))
+        if not cpu_alert:
+            current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+            try:
+                for alert_row in get_quota_alerts(plan_id=plan_id, limit=25):
+                    if alert_row.alert_type == "cpu_seconds" and (alert_row.date_received or "").startswith(current_month):
+                        cpu_alert = True
+                        break
+            except Exception:
+                pass
+
+        try:
+            snapshot = snapshot_from_portal_statistics(
+                plan_id=plan_id,
+                rows=portal_result.get("rows", []),
+                observed_at=portal_result.get("observed_at"),
+                plan_name=resolved_name,
+                hourly_execution_peak=getattr(args, "executions_peak", None),
+                cpu_seconds_alert=cpu_alert,
+            )
+        except ValueError as exc:
+            emit(
+                receipt(
+                    ok=False,
+                    operation="quota-sync",
+                    target=plan_id,
+                    mutation_state="not_applicable",
+                    request_id=request_id,
+                    safe_next_action="Verify `siteground-ops portal read <account> statistics --plan-id <plan>` returns Web Space and Inodes rows.",
+                    diagnostics={"code": "portal_statistics_incomplete", "message": str(exc)},
+                )
+            )
+            return 1
+
+        saved_path = store.save_snapshot(snapshot)
+        emit(
+            receipt(
+                ok=True,
+                operation="quota-sync",
+                target=plan_id,
+                mutation_state="applied",
+                request_id=request_id,
+                evidence={
+                    "account_id": account.account_id,
+                    "plan_id": plan_id,
+                    "saved_path": str(saved_path),
+                    "snapshot": snapshot.to_dict(),
+                },
+            )
+        )
+        return 0
+
     if action == "check":
         snapshot = None
         plan_id = getattr(args, "plan_id", None)
@@ -849,6 +963,15 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
                 )
                 return 2
 
+        age_hours = snapshot_age_hours(snapshot.observed_at)
+        stale = age_hours is not None and age_hours > DEFAULT_SNAPSHOT_STALE_HOURS
+        warnings: list[str] = []
+        if stale:
+            warnings.append(
+                f"Telemetry snapshot is {age_hours:.1f}h old (>{DEFAULT_SNAPSHOT_STALE_HOURS:.0f}h); "
+                f"run `siteground-ops quota sync --plan {snapshot.plan_id}` to refresh."
+            )
+
         emit(
             receipt(
                 ok=True,
@@ -856,10 +979,13 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
                 target=snapshot.plan_id,
                 mutation_state="not_applicable",
                 request_id=request_id,
+                warnings=warnings,
                 evidence={
                     "plan_id": snapshot.plan_id,
                     "plan_name": snapshot.plan_name,
                     "observed_at": snapshot.observed_at,
+                    "observed_age_hours": age_hours,
+                    "stale": stale,
                     "severity": snapshot.overall_severity,
                     "metrics": {k: m.to_dict() for k, m in snapshot.metrics.items()},
                     "top_sites_by_inodes": [s.to_dict() for s in snapshot.top_sites_by_inodes()],
@@ -1105,6 +1231,17 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
                 db_path=getattr(args, "mail_db", None),
             )
 
+        matched_plans: dict[str, list[str]] = {}
+        for a in alerts:
+            p_id, matched_sites = match_alert_to_config(a, config)
+            if p_id:
+                if not a.plan_id:
+                    a.plan_id = p_id
+                matched_plans.setdefault(p_id, [])
+                for s_id in matched_sites:
+                    if s_id not in matched_plans[p_id]:
+                        matched_plans[p_id].append(s_id)
+
         recorded_count = 0
         if getattr(args, "record", True):
             for a in alerts:
@@ -1113,15 +1250,6 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
                     recorded_count += 1
                 except Exception:
                     pass
-
-        matched_plans: dict[str, list[str]] = {}
-        for a in alerts:
-            p_id, matched_sites = match_alert_to_config(a, config)
-            if p_id:
-                matched_plans.setdefault(p_id, [])
-                for s_id in matched_sites:
-                    if s_id not in matched_plans[p_id]:
-                        matched_plans[p_id].append(s_id)
 
         triage_results: dict[str, Any] = {}
         if getattr(args, "auto_triage", False) and matched_plans:
@@ -1135,6 +1263,10 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
                         plan_name=f"Plan {p_id}",
                         observed_at=datetime.now(timezone.utc).isoformat(),
                     )
+                for domain in snap.site_shares:
+                    for s in config.sites.values():
+                        if s.public_url and domains_match(domain, s.public_url) and s.site_id not in s_ids:
+                            s_ids.append(s.site_id)
                 diags: list[SiteDeepDiagnosis] = []
                 for s_id in s_ids:
                     s_cfg = config.sites.get(s_id)
@@ -1269,7 +1401,7 @@ def handle_quota(args: argparse.Namespace, config: OpsConfig, request_id: str) -
             target=None,
             mutation_state="not_applicable",
             request_id=request_id,
-            safe_next_action="Specify a valid quota action: check, diagnose, triage, clean, record, intake, ledger.",
+            safe_next_action="Specify a valid quota action: check, sync, diagnose, triage, clean, record, intake, ledger.",
             diagnostics={"code": "invalid_quota_action"},
         )
     )

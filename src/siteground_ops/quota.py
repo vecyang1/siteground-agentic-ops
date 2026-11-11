@@ -34,6 +34,7 @@ class QuotaSeverity:
 DEFAULT_INODES_LIMIT = 600_000
 DEFAULT_WEB_SPACE_GB_LIMIT = 100.0
 DEFAULT_HOURLY_EXECUTION_LIMIT = 4_000
+DEFAULT_SNAPSHOT_STALE_HOURS = 24.0
 
 WARN_PERCENT = 80.0
 CRITICAL_PERCENT = 90.0
@@ -266,6 +267,109 @@ class PlanQuotaSnapshot:
             site_shares=shares,
             source=str(data.get("source", "snapshot")),
         )
+
+
+def snapshot_age_hours(observed_at: str, *, now: datetime | None = None) -> float | None:
+    """Return age in hours for an ISO-8601 observed_at timestamp, or None if unparseable."""
+    raw = (observed_at or "").strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    ref = now or datetime.now(timezone.utc)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=timezone.utc)
+    return round(max(0.0, (ref - dt).total_seconds() / 3600.0), 2)
+
+
+def snapshot_from_portal_statistics(
+    *,
+    plan_id: str,
+    rows: list[dict[str, Any]],
+    observed_at: str | None = None,
+    plan_name: str = "",
+    hourly_execution_peak: int | None = None,
+    cpu_seconds_alert: bool = False,
+    source: str = "opencli_portal_statistics",
+) -> PlanQuotaSnapshot:
+    """Build a PlanQuotaSnapshot from OpenCLI `siteground statistics` metric rows."""
+    by_metric: dict[str, tuple[float, str]] = {}
+    site_web_gb: dict[str, float] = {}
+    site_inodes: dict[str, int] = {}
+
+    for row in rows:
+        metric = str(row.get("metric", "")).strip()
+        unit = str(row.get("unit", "")).strip().upper()
+        val_raw = row.get("value")
+        try:
+            val = float(val_raw)
+        except (TypeError, ValueError):
+            continue
+        if metric.startswith("site_web_space:"):
+            dom = metric.split(":", 1)[1].strip().lower()
+            if dom:
+                gb = round(val / 1024.0, 4) if unit == "MB" else float(val)
+                site_web_gb[dom] = gb
+        elif metric.startswith("site_inodes:"):
+            dom = metric.split(":", 1)[1].strip().lower()
+            if dom:
+                site_inodes[dom] = int(round(val))
+        else:
+            by_metric[metric] = (val, unit)
+
+    if "inodes_used" not in by_metric or "web_space_used" not in by_metric:
+        raise ValueError("Portal statistics rows missing required web_space_used or inodes_used metrics.")
+
+    def _to_gb(val: float, unit: str) -> float:
+        return round(val / 1024.0, 4) if unit == "MB" else float(val)
+
+    ws_used = _to_gb(*by_metric["web_space_used"])
+    ws_limit = _to_gb(*by_metric["web_space_limit"]) if "web_space_limit" in by_metric else DEFAULT_WEB_SPACE_GB_LIMIT
+    inodes_used = int(round(by_metric["inodes_used"][0]))
+    inodes_limit = int(round(by_metric["inodes_limit"][0])) if "inodes_limit" in by_metric else DEFAULT_INODES_LIMIT
+    exec_limit = (
+        int(round(by_metric["program_executions_limit"][0]))
+        if "program_executions_limit" in by_metric
+        else DEFAULT_HOURLY_EXECUTION_LIMIT
+    )
+    if hourly_execution_peak is not None:
+        resolved_peak = int(hourly_execution_peak)
+    elif "program_executions_used" in by_metric:
+        resolved_peak = int(round(by_metric["program_executions_used"][0]))
+    else:
+        resolved_peak = 0
+
+    shares: dict[str, SiteQuotaShare] = {}
+    for dom in sorted(set(site_web_gb) | set(site_inodes)):
+        shares[dom] = SiteQuotaShare(
+            domain=dom,
+            web_space_gb=round(site_web_gb.get(dom, 0.0), 4),
+            inodes_count=site_inodes.get(dom, 0),
+        )
+
+    obs = observed_at or (
+        datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    )
+    return PlanQuotaSnapshot(
+        plan_id=plan_id,
+        plan_name=plan_name or f"Plan {plan_id}",
+        observed_at=obs,
+        web_space_limit_gb=ws_limit,
+        web_space_used_gb=ws_used,
+        inodes_limit=inodes_limit,
+        inodes_used=inodes_used,
+        hourly_execution_limit=exec_limit,
+        hourly_execution_peak=resolved_peak,
+        cpu_seconds_alert=cpu_seconds_alert,
+        site_shares=shares,
+        source=source,
+    )
 
 
 class QuotaStore:

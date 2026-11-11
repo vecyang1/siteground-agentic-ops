@@ -126,9 +126,15 @@ export async function readHostingCards(page) {
 
 
 export async function readBodyText(page, label) {
-  const payload = unwrap(await page.evaluate(`(() => ({
-    text: (document.querySelector('.ua-page-wrapper')?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 30000)
-  }))()`), label);
+  const payload = unwrap(await page.evaluate(`(() => {
+    const selectors = ['.ua-app-content__page-wrapper', '.ua-page-wrapper', 'main.sg-page-container', 'main'];
+    const container = selectors
+      .map((selector) => document.querySelector(selector))
+      .find((node) => (node?.innerText || '').trim()) || document.body;
+    return {
+      text: (container?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 30000),
+    };
+  })()`), label);
   if (!payload.text) throw new EmptyResultError(label);
   return payload.text;
 }

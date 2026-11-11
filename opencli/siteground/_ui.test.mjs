@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { gotoPortal, parseRenewalCards, readRenewalCards } from './_ui.js';
+import { gotoPortal, parseRenewalCards, readBodyText, readRenewalCards } from './_ui.js';
 
 
 test('gotoPortal waits for the SiteGround websites table to finish rendering', async () => {
@@ -183,4 +183,22 @@ test('readRenewalCards reads the page once and never ticks a renewal box', async
   assert.equal(rows.every((row) => row.selected_for_manual_renewal === false), true);
   assert.equal(evaluated.length, 1);
   assert.equal(/\.click\(|\.fill\(|\.type\(|\.check\(|\.uncheck\(/.test(evaluated[0]), false);
+});
+
+
+test('readBodyText checks modern SiteGround wrapper selectors before legacy wrappers', async () => {
+  const evaluated = [];
+  const page = {
+    evaluate: async (script) => {
+      evaluated.push(script);
+      return { data: { text: 'Web Space 100 GB 15.85 GB Used, 84.15 GB Free' } };
+    },
+  };
+
+  const text = await readBodyText(page, 'SiteGround statistics');
+
+  assert.match(text, /Web Space/);
+  assert.match(evaluated[0], /\.ua-app-content__page-wrapper/);
+  assert.match(evaluated[0], /\.ua-page-wrapper/);
+  assert.match(evaluated[0], /main\.sg-page-container/);
 });

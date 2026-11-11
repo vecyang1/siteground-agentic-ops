@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Live portal statistics extraction, `quota sync`, and SSOT `quota intake` hardening:
+  - Fixed OpenCLI `statistics` DOM reader in `opencli/siteground/_ui.js` (`readBodyText`) to resolve ordered SiteGround shell selectors (`.ua-app-content__page-wrapper`, `.ua-page-wrapper`, `main.sg-page-container`, `main`) rather than relying on the obsolete `.ua-page-wrapper` selector alone.
+  - Hardened `parseStatisticsText` in `opencli/siteground/_schema.js` against chart Y-axis `0` false matches on `Program Executions` / `CPU Seconds` limits and added per-site `site_web_space:<domain>` (`GB`/`MB`) and `site_inodes:<domain>` extraction; re-pinned `_schema.js` and `_ui.js` SHA-256 digests in `PORTAL_PLUGIN_SOURCE_SHA256` and mapped OpenCLI `EMPTY_RESULT` to `portal_empty_result`.
+  - Added `siteground-ops quota sync --plan <plan-id>` to pull live portal `statistics` via OpenCLI, convert per-site `MB` to `GB`, merge active UTC-month `cpu_seconds` ledger alerts, and persist a fresh snapshot to `~/.config/siteground-ops/quota_telemetry/<plan-id>.json`.
+  - Added snapshot age tracking (`observed_age_hours`, `stale`, and >24h staleness warnings pointing to `quota sync`) to `quota check`.
+  - Fixed `quota intake` persistence ordering in `cli.py` so alerts matched via `sites.json` or `PlanQuotaSnapshot` write their resolved `plan_id` into `quota_ledger.db` (making `quota ledger list --plan <plan-id>` accurate) and `--auto-triage` probes sibling sites matched via `snapshot.site_shares`.
+  - Verified with 36/36 Node tests, 247/247 pytest tests, and live portal `statistics` + `quota sync` reads.
+
 - Isolate test SQLite ledger to `tmp_path` across all pytest test suites:
   - Added autouse fixture in `tests/conftest.py` setting `OPS_QUOTA_LEDGER_PATH` to temporary database in `tmp_path`, preventing test runs from polluting user production database `~/.config/siteground-ops/quota_ledger.db` with mock `test-site` and `SHARED_PLAN_1` triage records.
   - Purged 108 test pollution rows from production `quota_ledger.db`.

@@ -24,6 +24,7 @@ siteground-ops onboard <site-id> [--transport auto|ssh|novamira]
 siteground-ops cache-status <site-id> [--transport auto|ssh|novamira]
 siteground-ops cache-purge <site-id> [--transport auto|ssh|novamira] --confirm-target <site-id> --recovery-receipt <receipt>
 siteground-ops quota check [--plan <plan-id>]
+siteground-ops quota sync --plan <plan-id> [--account <account-id>] [--name <plan-name>]
 siteground-ops quota diagnose <site-id> [--transport auto|ssh|novamira]
 siteground-ops quota triage <site-id|plan-id> [--plan <plan-id>]
 siteground-ops quota clean <site-id> --target-dir <dir> [--dry-run]

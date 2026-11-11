@@ -50,18 +50,61 @@ export function parseStatisticsText(text) {
     { metric: 'inodes_free', value: inodeFree, unit: 'count' },
     { metric: 'inodes_used_percent', value: percent(inodeUsed, inodeLimit), unit: 'percent' },
   ];
-  const executions = normalized.match(
-    /Program Executions\s+([\d,]+)(?:\s*\/\s*hour)?.*?([\d,]+)\s*(?:Used|peak|\/hr)?/i,
+  const executionsSection = normalized.match(/Program Executions\s+([\s\S]*?)(?=CPU Seconds|$)/i)?.[1] ?? '';
+  const executionsLimitMatch = executionsSection.match(/^([\d,]+)(?:\s*\/\s*hour)?/i);
+  if (executionsLimitMatch) {
+    const execLimit = number(executionsLimitMatch[1]);
+    if (execLimit !== null) {
+      rows.push({ metric: 'program_executions_limit', value: execLimit, unit: 'COUNT' });
+      const execTail = executionsSection.slice(executionsLimitMatch[0].length);
+      const executionsUsedMatch = execTail.match(/(?:^|\s)([\d,]+)\s*(?:Used|peak|\/hr)(?![\w/])/i);
+      const execUsed = executionsUsedMatch ? number(executionsUsedMatch[1]) : null;
+      if (execUsed !== null) {
+        rows.push(
+          { metric: 'program_executions_used', value: execUsed, unit: 'COUNT' },
+          { metric: 'program_executions_used_percent', value: percent(execUsed, execLimit), unit: 'percent' },
+        );
+      }
+    }
+  }
+  const cpuLimitMatch = normalized.match(/CPU Seconds\s+([\d,]+)\s*\/\s*hour/i);
+  if (cpuLimitMatch) {
+    const cpuLimit = number(cpuLimitMatch[1]);
+    if (cpuLimit !== null) {
+      rows.push({ metric: 'cpu_seconds_limit', value: cpuLimit, unit: 'COUNT' });
+    }
+  }
+  const webSection = normalized.slice(
+    (web.index ?? 0) + web[0].length,
+    inodes.index ?? normalized.length,
   );
-  if (executions) {
-    const execLimit = number(executions[1]);
-    const execUsed = number(executions[2]);
-    if (execLimit !== null && execUsed !== null) {
-      rows.push(
-        { metric: 'program_executions_limit', value: execLimit, unit: 'COUNT' },
-        { metric: 'program_executions_used', value: execUsed, unit: 'COUNT' },
-        { metric: 'program_executions_used_percent', value: percent(execUsed, execLimit), unit: 'percent' },
-      );
+  for (const match of webSection.matchAll(
+    /([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.[a-z]{2,})\s+\(([\d,.]+)\s*(GB|MB)\)/gi,
+  )) {
+    const val = number(match[2]);
+    if (val !== null) {
+      rows.push({
+        metric: `site_web_space:${match[1].toLowerCase()}`,
+        value: val,
+        unit: match[3].toUpperCase(),
+      });
+    }
+  }
+  const inodeSectionEnd = normalized.search(/Program Executions|CPU Seconds/i);
+  const inodeSection = normalized.slice(
+    (inodes.index ?? 0) + inodes[0].length,
+    inodeSectionEnd > (inodes.index ?? 0) ? inodeSectionEnd : normalized.length,
+  );
+  for (const match of inodeSection.matchAll(
+    /([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.[a-z]{2,})\s+\(([\d,]+)\)/gi,
+  )) {
+    const val = number(match[2]);
+    if (val !== null) {
+      rows.push({
+        metric: `site_inodes:${match[1].toLowerCase()}`,
+        value: val,
+        unit: 'count',
+      });
     }
   }
   return rows;

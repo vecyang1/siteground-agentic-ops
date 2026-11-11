@@ -296,3 +296,67 @@ def test_cli_quota_intake_and_ledger_e2e(
     err_rec = json.loads(capsys.readouterr().out)
     assert err_rec["ok"] is False
     assert err_rec["diagnostics"]["code"] == "missing_alert_id"
+
+
+def test_cli_quota_intake_persists_resolved_plan_id_when_email_omits_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from siteground_ops.cli import main
+
+    db_file = tmp_path / "ledger_plan_backfill.db"
+    monkeypatch.setenv("OPS_QUOTA_LEDGER_PATH", str(db_file))
+
+    cfg_file = tmp_path / "sites.json"
+    cfg_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "portal_accounts": {},
+                "sites": {
+                    "example-site": {
+                        "label": "Example Site",
+                        "environment": "production",
+                        "adapter": "novamira_mcp",
+                        "credential_pointer": "test_ptr",
+                        "recovery_pointer": "test_rec",
+                        "public_url": "https://example-shop.com",
+                        "portal_plan_id": "TEFud1ozd0pJUT09",
+                        "novamira_server": "test_server",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    emails_file = tmp_path / "emails_no_plan.json"
+    emails_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": 9902,
+                    "sender_email": "noreply@siteground.com",
+                    "sender_name": "SiteGround",
+                    "subject": "DOS attack on your account detected",
+                    "date": "2026-11-04 23:32:58",
+                    "timestamp": 1793835178,
+                    "body": "Spike in traffic to your website example-shop.com.",
+                    "search_links": "example-shop.com https://my.siteground.com/support/history/ticket/5165682",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    code = main(["--config", str(cfg_file), "quota", "intake", "--file", str(emails_file)])
+    assert code == 0
+    rec = json.loads(capsys.readouterr().out)
+    assert rec["ok"] is True
+    assert rec["evidence"]["alerts"][0]["plan_id"] == "TEFud1ozd0pJUT09"
+
+    code2 = main(["--config", str(cfg_file), "quota", "ledger", "list", "--plan", "TEFud1ozd0pJUT09"])
+    assert code2 == 0
+    ledger_rec = json.loads(capsys.readouterr().out)
+    assert ledger_rec["evidence"]["alerts_count"] == 1
+    assert ledger_rec["evidence"]["alerts"][0]["message_id"] == 9902
+    assert ledger_rec["evidence"]["alerts"][0]["plan_id"] == "TEFud1ozd0pJUT09"
