@@ -13,7 +13,7 @@
 
 
 - Fix Novamira MCP config discovery to include skill-scoped registries (`~/.config/novamira-ops/sites.json` and `novamira-ops/.mcp.json`):
-  - Added `~/.config/novamira-ops/sites.json` and `<skills>/novamira-ops/.mcp.json` to `NOVAMIRA_CONFIG_PATHS` in `runner.py`, aligning with global MCP hygiene (zero global MCP in `mcp_config.json`) and `wp_ops.py`'s `CONFIG_PATHS`.
+  - Added `~/.config/novamira-ops/sites.json` and `internal-docs` to `NOVAMIRA_CONFIG_PATHS` in `runner.py`, aligning with global MCP hygiene (zero global MCP in `mcp_config.json`) and `wp_ops.py`'s `CONFIG_PATHS`.
   - Resolves `novamira_server_credentials` missing transport error during unattended `cron inspect` and `doctor` runs without needing manual `NOVAMIRA_MCP_CONFIG` environment exports.
 
 - Extend `quota intake` to scan Spark Desktop SQLite (`messages.sqlite`) and parse `dos_attack` and `service_expiration` alerts:
