@@ -13,7 +13,7 @@ import time
 import urllib.request
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from .config import SiteConfig
 from .receipts import redact
@@ -470,6 +470,31 @@ def _load_pinned_novamira_runtime() -> list[str]:
     if _runtime_tree_hash(runtime_root) != expected_hash:
         raise RunnerError("Pinned Novamira MCP runtime integrity does not match its owner manifest.")
     return [str(node_path), str(proxy_path)]
+
+
+def novamira_runtime_is_ephemeral(manifest_path: Path | None = None) -> bool:
+    target = manifest_path or _runtime_manifest_path()
+    try:
+        manifest = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(manifest, dict):
+        return False
+    runtime_root = manifest.get("runtime_root")
+    return isinstance(runtime_root, str) and "/_npx/" in runtime_root.replace("\\", "/")
+
+
+def novamira_runtime_warnings(sites: Sequence[SiteConfig] | None = None) -> list[str]:
+    if sites is not None and not any(s.novamira_server for s in sites):
+        return []
+    manifest_path = _runtime_manifest_path()
+    warnings: list[str] = []
+    if novamira_runtime_is_ephemeral(manifest_path):
+        warnings.append(
+            "novamira-runtime.json points to an ephemeral npm _npx cache path; "
+            "run `python3 scripts/sync_novamira_runtime.py` to pin ~/.config/siteground-ops/novamira-runtime."
+        )
+    return warnings
 
 
 def _novamira_config_paths() -> tuple[Path, ...]:

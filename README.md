@@ -114,10 +114,7 @@ Novamira reads also require the non-secret owner receipt at
 `@automattic/mcp-wordpress-remote@0.3.5` local runtime by exact command,
 package identity/version, and runtime-tree SHA-256. `siteground-ops` injects
 that command into the existing `novamira-ops` bridge, so the bridge's generic
-`@latest` fallback is never used by this production path. A missing or changed
-runtime, bridge, or exact MCP server makes the transport unavailable in
-`siteground-ops sites` and fails closed. The current local receipt reuses the
-existing npm cache in place instead of copying another 45 MB runtime.
+`@latest` fallback is never used by this production path. A missing or changed runtime, bridge, or exact MCP server makes the transport unavailable in `siteground-ops sites` and fails closed. Provision and pin the persistent runtime at `~/.config/siteground-ops/novamira-runtime` (never ephemeral `~/.npm/_npx/`) with `python3 scripts/sync_novamira_runtime.py` (and verify with `--check`).
 
 Reads return one JSON receipt and name the transport that answered. `auto`
 uses SSH only when its local files and required credential names are ready;

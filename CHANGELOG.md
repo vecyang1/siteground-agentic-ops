@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Harden pinned Novamira MCP runtime against ephemeral `npx` cache eviction:
+  - Migrated `~/.config/siteground-ops/novamira-runtime.json` off the evicted `~/.npm/_npx/<hash>` cache path to the persistent owner directory `~/.config/siteground-ops/novamira-runtime` (`@automattic/mcp-wordpress-remote@0.3.5`).
+  - Added `scripts/sync_novamira_runtime.py` (`--check` / `--force`) to provision, hash-pin, and readback-verify the persistent runtime without lifecycle scripts (`--ignore-scripts`).
+  - Added `novamira_runtime_is_ephemeral` / `novamira_runtime_warnings` in `runner.py` and surfaced actionable remediation hints in `sites` warnings and `cron inspect` `safe_next_action` (`cli.py`).
+  - Added regression coverage in `tests/test_novamira_runtime_sync.py`.
+
 - Live portal statistics extraction, `quota sync`, and SSOT `quota intake` hardening:
   - Fixed OpenCLI `statistics` DOM reader in `opencli/siteground/_ui.js` (`readBodyText`) to resolve ordered SiteGround shell selectors (`.ua-app-content__page-wrapper`, `.ua-page-wrapper`, `main.sg-page-container`, `main`) rather than relying on the obsolete `.ua-page-wrapper` selector alone.
   - Hardened `parseStatisticsText` in `opencli/siteground/_schema.js` against chart Y-axis `0` false matches on `Program Executions` / `CPU Seconds` limits and added per-site `site_web_space:<domain>` (`GB`/`MB`) and `site_inodes:<domain>` extraction; re-pinned `_schema.js` and `_ui.js` SHA-256 digests in `PORTAL_PLUGIN_SOURCE_SHA256` and mapped OpenCLI `EMPTY_RESULT` to `portal_empty_result`.

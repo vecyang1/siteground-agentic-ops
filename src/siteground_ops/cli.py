@@ -72,6 +72,7 @@ from .runner import (
     build_novamira_runner,
     build_read_runner,
     build_runner,
+    novamira_runtime_warnings,
     probe_public_cache_headers,
     read_transport_status,
     ssh_local_readiness_issues,
@@ -1574,6 +1575,12 @@ def handle_cron(args: argparse.Namespace, config: OpsConfig, request_id: str) ->
             )
             return 0
         except Exception as exc:
+            err_msg = str(exc)
+            next_action = (
+                "Run `python3 scripts/sync_novamira_runtime.py` to provision/re-pin the persistent Novamira MCP runtime."
+                if "novamira_runtime" in err_msg
+                else "Inspect site credentials, transport, and wp-config.php status."
+            )
             emit(
                 receipt(
                     ok=False,
@@ -1581,8 +1588,8 @@ def handle_cron(args: argparse.Namespace, config: OpsConfig, request_id: str) ->
                     target=site.site_id,
                     mutation_state="not_applicable",
                     request_id=request_id,
-                    safe_next_action="Inspect site credentials, transport, and wp-config.php status.",
-                    diagnostics={"code": "cron_inspect_failed", "message": str(exc)},
+                    safe_next_action=next_action,
+                    diagnostics={"code": "cron_inspect_failed", "message": err_msg},
                 )
             )
             return 1
@@ -1773,6 +1780,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 mutation_state="not_applicable",
                 request_id=request_id,
                 evidence={"sites": summaries},
+                warnings=novamira_runtime_warnings(list(config.sites.values())),
             )
         )
         return 0
