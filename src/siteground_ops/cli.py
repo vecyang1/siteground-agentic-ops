@@ -76,6 +76,7 @@ from .runner import (
     probe_public_cache_headers,
     read_transport_status,
     ssh_local_readiness_issues,
+    sync_runtime_script_path,
 )
 
 
@@ -1577,7 +1578,7 @@ def handle_cron(args: argparse.Namespace, config: OpsConfig, request_id: str) ->
         except Exception as exc:
             err_msg = str(exc)
             next_action = (
-                "Run `python3 scripts/sync_novamira_runtime.py` to provision/re-pin the persistent Novamira MCP runtime."
+                f"Run `python3 {sync_runtime_script_path()}` to provision/re-pin the persistent Novamira MCP runtime."
                 if "novamira_runtime" in err_msg
                 else "Inspect site credentials, transport, and wp-config.php status."
             )

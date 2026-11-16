@@ -484,6 +484,10 @@ def novamira_runtime_is_ephemeral(manifest_path: Path | None = None) -> bool:
     return isinstance(runtime_root, str) and "/_npx/" in runtime_root.replace("\\", "/")
 
 
+def sync_runtime_script_path() -> Path:
+    return Path(__file__).resolve().parents[2] / "scripts" / "sync_novamira_runtime.py"
+
+
 def novamira_runtime_warnings(sites: Sequence[SiteConfig] | None = None) -> list[str]:
     if sites is not None and not any(s.novamira_server for s in sites):
         return []
@@ -492,7 +496,7 @@ def novamira_runtime_warnings(sites: Sequence[SiteConfig] | None = None) -> list
     if novamira_runtime_is_ephemeral(manifest_path):
         warnings.append(
             "novamira-runtime.json points to an ephemeral npm _npx cache path; "
-            "run `python3 scripts/sync_novamira_runtime.py` to pin ~/.config/siteground-ops/novamira-runtime."
+            f"run `python3 {sync_runtime_script_path()}` to pin ~/.config/siteground-ops/novamira-runtime."
         )
     return warnings
 

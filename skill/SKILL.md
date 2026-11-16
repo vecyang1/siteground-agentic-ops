@@ -145,7 +145,11 @@ exists to make truthfully.
   Profiles store the server name, never its credentials.
 - `sites` reports only locally selectable transports: bridge path, pinned
   runtime integrity, exact MCP server entry, SSH files, and required SSH names
-  must all pass. A configured name by itself is not `ready`.
+  must all pass. A configured name by itself is not `ready`. If `novamira_runtime`
+  is missing or pointed at an evicted `~/.npm/_npx` cache, provision and pin the
+  persistent owner runtime at `~/.config/siteground-ops/novamira-runtime` with
+  `python3 scripts/sync_novamira_runtime.py`
+  (verify with `--check`).
 - Novamira cannot prove `wp sg`, so `siteground_cache_cli` is `null`. Its update
   lists come from cached WordPress transients and include separate core,
   plugin, and theme last-check times; require SSH inventory for a fresh remote
