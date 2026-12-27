@@ -156,7 +156,7 @@ export async function readPaymentLabels(page) {
 // parsed here, so the parsing is exercised by tests against captured page text
 // rather than living inside an un-runnable evaluate() string.
 const RENEWAL_FIELDS = Object.freeze(['service', 'expiry', 'term', 'rate', 'displayed_total']);
-const EXPIRY_DATE = /Expires\s+([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/i;
+const EXPIRY_DATE = /(?:Expires\s+([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})|\bExpired\b)/i;
 const OFFER_SEPARATOR = /\s+[-\u2013\u2014]\s+/;
 const OFFER_TERM = /^(\d+\s*(?:month|months|year|years))\b/i;
 
@@ -193,7 +193,8 @@ function readSelection(card) {
 function normalizeRenewalCard(card) {
   if (!card || typeof card !== 'object') return null;
   const serviceColumn = cleanText(card.service_column);
-  const expiry = serviceColumn.match(EXPIRY_DATE)?.[1] || '';
+  const expiryMatch = serviceColumn.match(EXPIRY_DATE);
+  const expiry = expiryMatch ? (expiryMatch[1] || 'Expired') : '';
   const { term, rate } = splitOffer(card.offer_column);
   return {
     service: expiry ? cleanText(serviceColumn.replace(EXPIRY_DATE, '')) : serviceColumn,
@@ -251,7 +252,7 @@ export async function readRenewalCards(page, label) {
 
       const columns = Array.from(row.children);
       const identity = columns.find((column) => column.contains(checkbox));
-      if (!identity || !/Expires\\s+/i.test(identity.innerText || '')) return [];
+      if (!identity || !/(?:Expires\\s+|\\bExpired\\b)/i.test(identity.innerText || '')) return [];
       const rest = columns.filter((column) => column !== identity);
       const total = rest.find((column) => MONEY.test(column.innerText || '') && !PER_PERIOD.test(column.innerText || ''))
         || rest[rest.length - 1];

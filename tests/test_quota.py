@@ -37,6 +37,23 @@ def test_evaluate_metric_severity() -> None:
     assert evaluate_metric_severity(610_000, 600_000) == QuotaSeverity.EXHAUSTED
 
 
+def test_gogeek_default_inode_limit_matches_portal_plan() -> None:
+    assert DEFAULT_INODES_LIMIT == 1_200_000
+
+
+def test_plan_quota_snapshot_uses_gogeek_default_inode_limit_when_omitted() -> None:
+    snapshot = PlanQuotaSnapshot(
+        plan_id="example-plan",
+        plan_name="Example GoGeek Hosting",
+        observed_at="2026-12-27T00:00:00Z",
+        inodes_used=516_731,
+    )
+
+    assert snapshot.inodes_limit == 1_200_000
+    assert snapshot.metrics["inodes"].used_percent == pytest.approx(43.0609166667, rel=1e-6)
+    assert snapshot.metrics["inodes"].severity == QuotaSeverity.HEALTHY
+
+
 def test_plan_quota_snapshot_metrics() -> None:
     snapshot = PlanQuotaSnapshot(
         plan_id="TEFud1ozd0pJUT09",
