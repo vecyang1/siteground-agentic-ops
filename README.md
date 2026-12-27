@@ -41,7 +41,7 @@ siteground-ops novamira-update apply --confirm-version 1.1.0
 
 ## Quota monitoring, diagnosis & triage
 
-SiteGround shared hosting plans impose strict plan-level resource caps (e.g. 600,000 Inodes, 4,000 Program Executions/hour, monthly CPU seconds). `siteground-ops quota` provides an end-to-end monitoring, deep diagnosis, and triage engine:
+SiteGround shared hosting plans impose strict plan-level resource caps (e.g. 1,200,000 Inodes, 4,000 Program Executions/hour, monthly CPU seconds). `siteground-ops quota` provides an end-to-end monitoring, deep diagnosis, and triage engine:
 
 - `quota check [--plan <plan-id>]`: Loads the latest telemetry snapshot for a hosting plan, grading severity (`ok`, `warning`, `critical`) across inodes, web space, and program executions, listing per-site shares.
 - `quota diagnose <site-id> [--transport auto|ssh|novamira]`: Performs an in-depth non-destructive runtime probe of a WordPress site via Novamira MCP or SSH. Detects:

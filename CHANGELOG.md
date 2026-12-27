@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align the default GoGeek inode quota with the 1,200,000 limit and parse visible renewal rows marked `Expired` with strict word boundaries.
+
 - Harden pinned Novamira MCP runtime against ephemeral `npx` cache eviction:
   - Migrated `~/.config/siteground-ops/novamira-runtime.json` off the evicted `~/.npm/_npx/<hash>` cache path to the persistent owner directory `~/.config/siteground-ops/novamira-runtime` (`@automattic/mcp-wordpress-remote@0.3.5`).
   - Added `scripts/sync_novamira_runtime.py` (`--check` / `--force`) to provision, hash-pin, and readback-verify the persistent runtime without lifecycle scripts (`--ignore-scripts`).
