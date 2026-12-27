@@ -122,15 +122,25 @@ test('parseRenewalCards accepts an Expired service row and keeps the status', ()
 });
 
 
-test('parseRenewalCards keeps an Unexpired service without misclassifying its status', () => {
-  assert.deepEqual(parseRenewalCards([{
+test('parseRenewalCards refuses an undated Unexpired service as incomplete', () => {
+  assert.throws(() => parseRenewalCards([{
     service_column: 'Example GoGeek Hosting Unexpired',
     offer_column: '12 months - $44.99/mo',
     total_column: '$539.88 EX. VAT',
     checkbox_checked: false,
+  }]), /expiry/i);
+});
+
+
+test('parseRenewalCards keeps a dated Unexpired service as a normal date row', () => {
+  assert.deepEqual(parseRenewalCards([{
+    service_column: 'Example Unexpired Hosting Expires Jan 1, 2028',
+    offer_column: '12 months - $44.99/mo',
+    total_column: '$539.88 EX. VAT',
+    checkbox_checked: false,
   }]), [{
-    service: 'Example GoGeek Hosting Unexpired',
-    expiry: '',
+    service: 'Example Unexpired Hosting',
+    expiry: 'Jan 1, 2028',
     term: '12 months',
     rate: '$44.99/mo',
     displayed_total: '$539.88 EX. VAT',
@@ -217,7 +227,7 @@ test('readRenewalCards reads the page once and never ticks a renewal box', async
   assert.equal(rows.every((row) => row.selected_for_manual_renewal === false), true);
   assert.equal(evaluated.length, 1);
   assert.equal(/\.click\(|\.fill\(|\.type\(|\.check\(|\.uncheck\(/.test(evaluated[0]), false);
-  assert.match(evaluated[0], /Expired\\b/);
+  assert.match(evaluated[0], /\\bExpired\\b/);
 });
 
 

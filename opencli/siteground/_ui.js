@@ -208,9 +208,7 @@ function normalizeRenewalCard(card) {
 
 
 function missingFields(row) {
-  const missing = RENEWAL_FIELDS.filter((field) => (
-    field === 'expiry' && /\bUnexpired\b/i.test(row.service) ? false : !row[field]
-  ));
+  const missing = RENEWAL_FIELDS.filter((field) => !row[field]);
   if (row.selected_for_manual_renewal === null) missing.push('selected_for_manual_renewal');
   return missing;
 }
